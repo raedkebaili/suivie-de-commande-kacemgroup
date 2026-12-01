@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { desc } from "drizzle-orm";
+import { desc, count, sql } from "drizzle-orm";
 // Les tables sauvegardées sont désormais listées dans src/lib/backup-data.ts.
 // Cette route n'a plus besoin que de backupHistory et systemSettings.
 import { backupHistory, systemSettings } from "@/db/schema";
@@ -74,12 +74,11 @@ export async function GET(request: NextRequest) {
       .where(and(eq(backupHistory.type, "automatic"), eq(backupHistory.status, "success")))
       .orderBy(desc(backupHistory.createdAt)).limit(1);
 
-    // Compter les sauvegardes
-    const allBackups = await db.select({
-      id: backupHistory.id,
-      type: backupHistory.type,
+    // Deux nombres seulement : ne pas rapatrier toute la liste à chaque minute.
+    const [totals] = await db.select({
+      total: count(),
+      automatic: sql<number>`count(*) filter (where ${backupHistory.type} = 'automatic')::int`,
     }).from(backupHistory);
-    const autoBackups = allBackups.filter(b => b.type === "automatic");
 
     return NextResponse.json({
       enabled: settingsMap.backup_enabled !== "false",
@@ -97,8 +96,8 @@ export async function GET(request: NextRequest) {
       lastRun: settingsMap.backup_last_run || null,
       lastStatus: settingsMap.backup_last_status || null,
       lastBackup: lastAuto || null,
-      totalAutoBackups: autoBackups.length,
-      totalBackups: allBackups.length,
+      totalAutoBackups: Number(totals?.automatic || 0),
+      totalBackups: Number(totals?.total || 0),
     });
   } catch (error) {
     console.error("Erreur récupération statut:", error);

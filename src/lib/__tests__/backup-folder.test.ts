@@ -29,3 +29,15 @@ it('does not let an unresponsive local storage delay the server scheduler',async
   expect(apiFetch).toHaveBeenCalledWith('/api/backup/auto');
  } finally {stopBackupScheduler();}
 });
+it('skips browser backup checks while hidden and resumes when visible',async()=>{
+ const {apiFetch}=await import('../api');const {forceCheck}=await import('../backup-scheduler');
+ const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('hidden');vi.mocked(apiFetch).mockClear();
+ await forceCheck();expect(apiFetch).not.toHaveBeenCalled();
+ visibility.mockReturnValue('visible');vi.mocked(apiFetch).mockResolvedValue({enabled:true,schedule:{due:false},lastBackup:null});
+ await forceCheck();expect(apiFetch).toHaveBeenCalledTimes(1);expect(apiFetch).toHaveBeenCalledWith('/api/backup/auto');visibility.mockRestore();
+});
+it('still asks the server to create a due backup without a local folder',async()=>{
+ const {apiFetch}=await import('../api');const {forceCheck}=await import('../backup-scheduler');
+ vi.mocked(apiFetch).mockClear().mockResolvedValueOnce({enabled:true,schedule:{due:true}}).mockResolvedValueOnce({ok:false,skipped:true});
+ await forceCheck();expect(apiFetch).toHaveBeenCalledTimes(2);expect(apiFetch).toHaveBeenLastCalledWith('/api/backup/auto',{method:'POST',body:'{}'});
+});

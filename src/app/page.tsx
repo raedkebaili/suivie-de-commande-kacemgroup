@@ -1,4 +1,5 @@
 "use client";
+import { startVisiblePolling } from "@/lib/visible-polling";
 
 import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
@@ -182,7 +183,7 @@ export default function HomePage() {
   }, [user]);
 
   useEffect(() => {
-    if (user) { fetchNotifications(); const iv = setInterval(fetchNotifications, 30000); return () => clearInterval(iv); }
+    if (user) return startVisiblePolling(() => fetchNotifications(), 30000);
   }, [user, fetchNotifications]);
 
   useEffect(() => {

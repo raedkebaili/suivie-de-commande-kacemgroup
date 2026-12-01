@@ -30,3 +30,13 @@ Six nouveaux cas : projection SQL booléenne sans contenu JSON ; limites excessi
 6. Les exports complets, la collecte d'une sauvegarde quotidienne et son téléchargement consomment légitimement du trafic. Éviter les copies et téléchargements complets répétés inutiles, mais conserver la protection des données et une copie extérieure.
 
 Ne pas compter sur gzip entre Vercel et le navigateur pour corriger un SELECT volumineux entre Neon et Vercel. Ne pas migrer de service ni souscrire à une offre payante sans accord explicite.
+
+## Deuxième lot — requêtes périodiques
+
+- Notifications du tableau principal : aucune requête périodique quand l'onglet est masqué ; reprise immédiate au retour ; pas de chevauchement entre requêtes du même poller ; nettoyage de la minuterie et du listener au démontage. Les actions explicites de consultation restent disponibles. Une requête déjà lancée n'est pas annulée.
+- Sauvegarde navigateur : pause des vérifications en arrière-plan, reprise au retour. Si GET /api/backup/auto indique schedule.due=false, aucun POST de déclenchement inutile. Si l'échéance est due ou si un ancien serveur ne fournit pas ce champ, la décision finale reste côté serveur. Une copie locale du dernier fichier peut toujours être récupérée selon les règles existantes.
+- Statut des sauvegardes : calcul des deux compteurs directement en SQL au lieu de transférer tous les identifiants/types de l'historique à chaque vérification.
+- Cron serveur, horaires, sauvegarde forcée admin, fréquence des notifications en premier plan et contrôles d'accès inchangés. Pas de migration, suppression ou cache d'authentification.
+- Tests ajoutés : pause/reprise/nettoyage ; requête lente et reprise après échec ; aucune vérification de sauvegarde cachée ; pas de POST si échéance couverte ; POST conservé si échéance due.
+
+Ces changements réduisent les requêtes et les réponses inutiles mais ne garantissent pas un volume mensuel précis. Le compteur Neon doit être comparé après déploiement sur la version utilisée. Les onglets multiples visibles restent des pollers indépendants ; leur coordination est une optimisation ultérieure.

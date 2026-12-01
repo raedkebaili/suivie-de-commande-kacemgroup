@@ -16,6 +16,7 @@ import { apiFetch } from "./api";
 
 type BackupStatus = {
   enabled: boolean;
+  schedule?: { due: boolean };
   time: string;
   maxCount: number;
   lastRun: string | null;
@@ -180,8 +181,9 @@ async function saveBackupFile(backupId: number, filename: string): Promise<boole
 // ── Logique de planification ────────────────────────────────────────────
 
 let checking = false;
+const resumeBackupCheck = () => { void checkAndRunBackup(); };
 async function checkAndRunBackup(): Promise<void> {
-  if (checking) return;
+  if (checking || (typeof document !== "undefined" && document.visibilityState === "hidden")) return;
   checking = true;
   state.lastCheck = new Date();
   try {
@@ -189,7 +191,9 @@ async function checkAndRunBackup(): Promise<void> {
     if (!status.enabled) return;
     // Le serveur décide de l'échéance, du fuseau, du rattrapage et de l'unicité.
     // Ne JAMAIS forcer une sauvegarde depuis une minuterie de navigateur.
-    const result = await apiFetch<{ ok: boolean; id?: number; filename?: string }>("/api/backup/auto", { method: "POST", body: JSON.stringify({}) });
+    const result = status.schedule?.due === false
+      ? { ok: false, id: undefined, filename: undefined }
+      : await apiFetch<{ ok: boolean; id?: number; filename?: string }>("/api/backup/auto", { method: "POST", body: JSON.stringify({}) });
     const candidate = result.ok && result.id && result.filename
       ? { id: result.id, filename: result.filename }
       : state.folderReady && status.lastBackup?.status === "success" ? status.lastBackup : null;
@@ -221,6 +225,8 @@ export async function startBackupScheduler(): Promise<void> {
     }
   }).catch(() => { /* permission locale expirée : le serveur reste indépendant */ });
 
+  document.addEventListener("visibilitychange", resumeBackupCheck);
+
   // Première vérification
   checkAndRunBackup();
 
@@ -230,6 +236,7 @@ export async function startBackupScheduler(): Promise<void> {
 }
 
 export function stopBackupScheduler(): void {
+  document.removeEventListener("visibilitychange", resumeBackupCheck);
   if (state.intervalId) { clearInterval(state.intervalId); state.intervalId = null; }
   state.isRunning = false;
 }
