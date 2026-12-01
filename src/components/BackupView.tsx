@@ -23,6 +23,7 @@ type BackupHistoryItem = {
   status: "success" | "error" | "pending";
   errorMessage: string | null;
   hasData: boolean;
+  protected?: boolean;
   createdAt: string;
   createdByName: string | null;
 };
@@ -105,6 +106,11 @@ export default function BackupView({ user }: { user: User }) {
 
   // États pour la sauvegarde automatique
   const [autoSettings, setAutoSettings] = useState<BackupSettings | null>(null);
+  const [selectedBackupIds, setSelectedBackupIds] = useState<number[]>([]);
+  const [deletingBackups, setDeletingBackups] = useState(false);
+  const [historyPage, setHistoryPage] = useState(0);
+  const [hasMoreHistory, setHasMoreHistory] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false);
   const [history, setHistory] = useState<BackupHistoryItem[]>([]);
   const [loadingSettings, setLoadingSettings] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -122,11 +128,12 @@ export default function BackupView({ user }: { user: User }) {
       setLoadingSettings(true);
       const [settingsRes, historyRes] = await Promise.all([
         apiFetch<BackupSettings>("/api/backup/auto"),
-        apiFetch<{ history: BackupHistoryItem[] }>("/api/backup/history?limit=20"),
+        apiFetch<{ history: BackupHistoryItem[]; hasMore?: boolean }>("/api/backup/history?limit=20"),
       ]);
       
       setAutoSettings(settingsRes);
       setHistory(historyRes.history);
+      setHistoryPage(0); setSelectedBackupIds([]); setHasMoreHistory(!!historyRes.hasMore);
       
       // Initialiser le formulaire
       setFormEnabled(settingsRes.enabled);
@@ -150,6 +157,26 @@ export default function BackupView({ user }: { user: User }) {
   if (user.role !== "superadmin") {
     return <div className="text-center text-gray-500 py-12">Accès réservé au Super Administrateur</div>;
   }
+
+  const loadHistoryPage = async (page: number) => {
+    setLoadingHistory(true);
+    try {
+      const result = await apiFetch<{history:BackupHistoryItem[];hasMore:boolean}>(`/api/backup/history?limit=20&offset=${page * 20}`);
+      setHistory(result.history); setHistoryPage(page); setHasMoreHistory(result.hasMore); setSelectedBackupIds([]);
+    } catch { setMessage({type:"error",text:"Impossible de charger cette page de sauvegardes."}); }
+    finally { setLoadingHistory(false); }
+  };
+  const deleteSelectedBackups = async () => {
+    if (!selectedBackupIds.length || deletingBackups) return;
+    if (!window.confirm(`Supprimer définitivement les ${selectedBackupIds.length} sauvegarde(s) sélectionnée(s) du serveur ? Les fichiers déjà téléchargés et les données métier ne seront pas supprimés. La dernière sauvegarde récupérable est protégée.`)) return;
+    setDeletingBackups(true);
+    try {
+      const result = await apiFetch<{deleted:number}>("/api/backup/history",{method:"DELETE",body:JSON.stringify({ids:selectedBackupIds,confirmation:"SUPPRIMER"})});
+      setMessage({type:"success",text:`${result.deleted} sauvegarde(s) supprimée(s). Les données métier sont inchangées.`});
+      await loadData();
+    } catch (err) { setMessage({type:"error",text:err instanceof Error ? err.message : "Suppression impossible"}); }
+    finally { setDeletingBackups(false); }
+  };
 
   const downloadBackup = async () => {
     setMessage(null);
@@ -507,13 +534,22 @@ export default function BackupView({ user }: { user: User }) {
       </div>
 
       {/* Historique des sauvegardes */}
-      {history.length > 0 && (
+      {(history.length > 0 || historyPage > 0) && (
         <div className="bg-white dark:bg-gray-900 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-800">
           <h4 className="font-semibold text-gray-800 dark:text-white flex items-center gap-2 mb-4">📋 Historique des sauvegardes</h4>
+          <p className="text-xs text-gray-500 mb-3">Suppression des copies serveur uniquement. La dernière sauvegarde récupérable est protégée. Les fichiers locaux ne sont pas effacés.</p>
+          <div className="flex flex-wrap items-center gap-3 mb-4">
+            <span className="text-sm">{selectedBackupIds.length} sélectionnée(s)</span>
+            <button type="button" disabled={!selectedBackupIds.length || deletingBackups || loadingHistory || loadingSettings} onClick={deleteSelectedBackups} className="px-3 py-2 rounded-lg bg-red-600 text-white text-sm disabled:opacity-40">{deletingBackups ? "Suppression…" : "Supprimer la sélection"}</button>
+            <button type="button" disabled={historyPage === 0 || deletingBackups || loadingHistory || loadingSettings} onClick={()=>loadHistoryPage(historyPage-1)} className="px-3 py-2 border rounded-lg text-sm disabled:opacity-40">Précédentes</button>
+            <span className="text-sm">Page {historyPage+1}</span>
+            <button type="button" disabled={!hasMoreHistory || deletingBackups || loadingHistory || loadingSettings} onClick={()=>loadHistoryPage(historyPage+1)} className="px-3 py-2 border rounded-lg text-sm disabled:opacity-40">Plus anciennes</button>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b dark:border-gray-700 text-left text-gray-500 dark:text-gray-400">
+                  <th className="pb-2 pr-3"><input type="checkbox" aria-label="Sélectionner toutes les sauvegardes de cette page" disabled={deletingBackups || loadingHistory || loadingSettings || !history.some(item=>item.status!=="pending" && !item.protected)} checked={history.some(item=>item.status!=="pending" && !item.protected) && history.filter(item=>item.status!=="pending" && !item.protected).every(item=>selectedBackupIds.includes(item.id))} onChange={e=>setSelectedBackupIds(e.target.checked ? history.filter(item=>item.status!=="pending" && !item.protected).map(item=>item.id) : [])}/></th>
                   <th className="pb-2 font-medium">Date</th>
                   <th className="pb-2 font-medium">Type</th>
                   <th className="pb-2 font-medium">Fichier</th>
@@ -526,13 +562,14 @@ export default function BackupView({ user }: { user: User }) {
               <tbody>
                 {history.map((item) => (
                   <tr key={item.id} className="border-b dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                    <td className="py-2 pr-3"><input type="checkbox" aria-label={`Sélectionner ${item.filename}`} checked={selectedBackupIds.includes(item.id)} disabled={deletingBackups || loadingHistory || loadingSettings || item.status==="pending" || item.protected} onChange={e=>setSelectedBackupIds(ids=>e.target.checked ? [...ids,item.id] : ids.filter(id=>id!==item.id))}/></td>
                     <td className="py-2 text-gray-800 dark:text-white">{formatDate(item.createdAt)}</td>
                     <td className="py-2">
                       <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${item.type === "automatic" ? "bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300" : "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"}`}>
                         {item.type === "automatic" ? "⏰ Auto" : "👤 Manuel"}
                       </span>
                     </td>
-                    <td className="py-2 text-gray-600 dark:text-gray-400 font-mono text-xs">{item.filename}</td>
+                    <td className="py-2 text-gray-600 dark:text-gray-400 font-mono text-xs">{item.filename}{item.protected && <span className="ml-2 font-sans text-xs text-emerald-700 dark:text-emerald-300">Dernière copie protégée</span>}</td>
                     <td className="py-2 text-gray-600 dark:text-gray-400">{formatFileSize(item.filesize)}</td>
                     <td className="py-2 text-gray-800 dark:text-white font-medium">{item.totalRecords}</td>
                     <td className="py-2">

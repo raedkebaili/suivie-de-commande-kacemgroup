@@ -6,7 +6,7 @@ const state=vi.hoisted(()=>({user:{id:1,role:'superadmin'} as {id:number;role:st
 vi.mock('@/lib/auth',()=>({getUserFromHeaders:async()=>state.user}));
 vi.mock('@/db',()=>({db:{select:(projection:any)=>{
  state.projection=projection;
- return {from:()=>({orderBy:()=>({limit:async(limit:number)=>{state.limit=limit;return [{id:1,type:'manual',status:'success',hasData:true},{id:2,type:'automatic',status:'error',hasData:false}];}})})};
+ return {from:()=>({orderBy:()=>({limit:(limit:number)=>({offset:async()=>{state.limit=limit;return [{id:1,type:'manual',status:'success',hasData:true},{id:2,type:'automatic',status:'error',hasData:false}];}})})})};
 }}}));
 import { GET } from '@/app/api/backup/history/route';
 afterEach(()=>{state.user={id:1,role:'superadmin'};state.projection=null;});
