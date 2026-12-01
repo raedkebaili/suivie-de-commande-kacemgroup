@@ -96,20 +96,6 @@ async function saveDirHandle(handle: FileSystemDirectoryHandle): Promise<void> {
 }
 
 /**
- * Vérifie la permission en lecture/écriture sur le handle
- */
-async function verifyPermission(handle: FileSystemDirectoryHandle): Promise<boolean> {
-  try {
-    const opts = { mode: "readwrite" as const };
-    if ((await handle.queryPermission(opts)) === "granted") return true;
-    if ((await handle.requestPermission(opts)) === "granted") return true;
-    return false;
-  } catch {
-    return false;
-  }
-}
-
-/**
  * Demande à l'utilisateur de choisir un dossier de sauvegarde.
  * Appelé au premier lancement ou si le handle est invalide.
  */
@@ -121,23 +107,10 @@ export async function requestBackupFolder(): Promise<boolean> {
   }
 
   try {
-    // D'abord essayer de récupérer le handle enregistré
-    let handle = await loadDirHandle();
-    if (handle) {
-      const ok = await verifyPermission(handle);
-      if (ok) {
-        state.dirHandle = handle;
-        state.folderReady = true;
-        console.log("[BackupScheduler] Dossier de sauvegarde récupéré :", handle.name);
-        return true;
-      }
-    }
-
-    // Si pas de handle ou permission refusée, demander un nouveau dossier
-    handle = await window.showDirectoryPicker!({
-      id: "ordertrack-backups",
-      mode: "readwrite",
-      startIn: "documents",
+    // Le sélecteur doit être appelé directement depuis le clic : une lecture
+    // IndexedDB ou une demande de permission préalable peut perdre l'activation.
+    const handle = await window.showDirectoryPicker!({
+      id: "ordertrack-backups", mode: "readwrite", startIn: "documents",
     });
 
     // Créer un sous-dossier OrderTrack_Backups
@@ -239,11 +212,14 @@ export async function startBackupScheduler(): Promise<void> {
   state.isRunning = true;
 
   // Un sélecteur de dossier exige un clic utilisateur : ne pas bloquer la minuterie.
-  const stored = await loadDirHandle();
-  if (stored && await stored.queryPermission({ mode: "readwrite" }).catch(() => "denied") === "granted") {
-    state.dirHandle = stored; state.folderReady = true;
-  }
-  if (!state.isRunning) return;
+  // La restauration du dossier est optionnelle : elle ne doit jamais retarder
+  // la première vérification serveur ni empêcher l'installation de la minuterie.
+  void loadDirHandle().then(async stored => {
+    if (stored && state.isRunning && typeof stored.queryPermission === "function" &&
+      await stored.queryPermission({ mode: "readwrite" }) === "granted" && state.isRunning) {
+      state.dirHandle = stored; state.folderReady = true;
+    }
+  }).catch(() => { /* permission locale expirée : le serveur reste indépendant */ });
 
   // Première vérification
   checkAndRunBackup();

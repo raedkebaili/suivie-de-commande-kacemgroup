@@ -57,6 +57,7 @@ export type ProductionBatch = { id: number; itemId: number; orderId: number; qua
 export type ExpeditionBatch = { id: number; itemId: number; orderId: number; quantity: number; cumulativeTotal: number; driverName: string | null; plannedLoadingDate: string | null; deliveredBy: string; deliveryDate: string; note: string | null; article_name?: string; createdAt: string };
 
 export type DashboardStats = {
+  workload?: { toProduce: number; readyToShip: number; toDeliver: number };
   totalOrders: number; totalClients: number; totalAgencies: number;
   /** @deprecated kept for compatibility, mirrors productionStatusDistribution */
   statusDistribution: Record<string, number>;

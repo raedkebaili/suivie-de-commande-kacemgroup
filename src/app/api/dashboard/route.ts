@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { orders, clients, agencies, orderItems } from "@/db/schema";
-import { eq, count, sql, inArray } from "drizzle-orm";
+import { eq, count, sql, inArray, and, ne, desc } from "drizzle-orm";
 import { getUserFromHeaders } from "@/lib/auth";
 import { agencyScopeForUser } from "@/lib/agency-access";
 
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
   const ao = await db.select({ agencyName: agencies.name, count: count() }).from(orders).leftJoin(agencies, eq(orders.agencyId, agencies.id)).where(orderScope).groupBy(agencies.name);
 
   const monthExpr = sql<string>`to_char(${orders.createdAt}, 'YYYY-MM')`;
-  const mo = await db.select({ month: monthExpr.as("month"), count: count() }).from(orders).where(orderScope).groupBy(monthExpr).orderBy(monthExpr).limit(6);
+  const mo = await db.select({ month: monthExpr.as("month"), count: count() }).from(orders).where(orderScope).groupBy(monthExpr).orderBy(desc(monthExpr)).limit(6);
 
   // Global quantities across all order items: ordered / produced / delivered / remaining
   const [qty] = await db.select({
@@ -43,6 +43,15 @@ export async function GET(request: NextRequest) {
     totalProduced: sql<number>`coalesce(sum(${orderItems.producedQty}), 0)`,
     totalDelivered: sql<number>`coalesce(sum(${orderItems.deliveredQty}), 0)`,
   }).from(orderItems).innerJoin(orders, eq(orderItems.orderId, orders.id)).where(orderScope);
+
+  // Calcul par ligne : une surproduction ne compense pas un autre article.
+  // Charge opérationnelle hors commandes annulées, dans le périmètre autorisé.
+  const [workload] = await db.select({
+    toProduce: sql<number>`coalesce(sum(greatest(0, ${orderItems.quantity} - ${orderItems.producedQty})), 0)`,
+    readyToShip: sql<number>`coalesce(sum(greatest(0, least(${orderItems.quantity}, ${orderItems.producedQty}) - ${orderItems.deliveredQty})), 0)`,
+    toDeliver: sql<number>`coalesce(sum(greatest(0, ${orderItems.quantity} - ${orderItems.deliveredQty})), 0)`,
+  }).from(orderItems).innerJoin(orders, eq(orderItems.orderId, orders.id))
+    .where(and(orderScope, ne(orders.productionStatus, "ANNULEE")));
 
   const totalOrdered = Number(qty?.totalOrdered || 0);
   const totalProduced = Number(qty?.totalProduced || 0);
@@ -71,7 +80,8 @@ export async function GET(request: NextRequest) {
     commercialStatusDistribution,
     priorityDistribution: pd.reduce((acc, p) => ({ ...acc, [p.priority]: p.count }), {} as Record<string, number>),
     agencyOrders: ao.filter(a => a.agencyName),
-    monthlyOrders: mo,
+    monthlyOrders: mo.reverse(),
+    workload: { toProduce: Number(workload?.toProduce || 0), readyToShip: Number(workload?.readyToShip || 0), toDeliver: Number(workload?.toDeliver || 0) },
     quantities: {
       totalOrdered,
       totalProduced,

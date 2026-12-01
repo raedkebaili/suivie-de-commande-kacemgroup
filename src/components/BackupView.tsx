@@ -93,6 +93,7 @@ function formatFileSize(bytes: number | null): string {
 }
 
 export default function BackupView({ user }: { user: User }) {
+  const [localFolderMessage, setLocalFolderMessage] = useState("");
   const [downloading, setDownloading] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -370,8 +371,9 @@ export default function BackupView({ user }: { user: User }) {
               <p className="text-xs text-gray-500 dark:text-gray-400">La sauvegarde principale est conservée dans l’historique en base. Une copie locale nécessite un navigateur ouvert et une permission de dossier. Pour couvrir une perte de la base, conserver aussi une copie extérieure.</p>
               <button type="button" className="min-h-[44px] px-3 rounded-lg border border-blue-300 text-blue-700 dark:text-blue-300" onClick={async () => {
                 const ok = await requestBackupFolder();
-                setMessage({ type: ok ? "success" : "error", text: ok ? "Dossier de copie locale configuré pour ce navigateur. Il doit rester ouvert pour recevoir les copies." : "Permission refusée ou choix de dossier non pris en charge. La sauvegarde serveur reste indépendante." });
-              }}>Choisir le dossier de copie locale</button>
+                setLocalFolderMessage(ok ? "Copie locale configurée. Gardez ce navigateur ouvert pour recevoir les fichiers." : "Copie locale non configurée : choix annulé ou navigateur incompatible. Essayez Chrome/Edge dans un onglet direct (hors aperçu intégré). Cela ne désactive pas la sauvegarde automatique serveur ; ses résultats figurent dans l’historique.");
+              }}>Choisir le dossier de copie locale (facultatif)</button>
+              {localFolderMessage && <p role="status" className="text-sm text-gray-600 dark:text-gray-300">{localFolderMessage}</p>}
             </div>}
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-4">
               {/* Activer/Désactiver */}
