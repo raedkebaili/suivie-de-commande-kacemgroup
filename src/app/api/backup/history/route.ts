@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { backupHistory } from "@/db/schema";
-import { desc } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
 import { getUserFromHeaders } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +22,8 @@ export async function GET(request: NextRequest) {
 
   try {
     const url = new URL(request.url);
-    const limitParam = parseInt(url.searchParams.get("limit") || "50");
+    const requestedLimit = Number.parseInt(url.searchParams.get("limit") || "50", 10);
+    const limitParam = Number.isFinite(requestedLimit) ? Math.min(100, Math.max(1, requestedLimit)) : 50;
     const type = url.searchParams.get("type"); // "manual", "automatic", ou null pour tous
 
     // Sélection explicite SANS backupData (économie de bande passante)
@@ -35,8 +36,8 @@ export async function GET(request: NextRequest) {
       type: backupHistory.type,
       status: backupHistory.status,
       errorMessage: backupHistory.errorMessage,
-      // Indique si le fichier est téléchargeable (backupData non null)
-      hasData: backupHistory.backupData,
+      // Calculé dans PostgreSQL : ne JAMAIS transférer les JSON pour ce booléen.
+      hasData: sql<boolean>`coalesce(octet_length(${backupHistory.backupData}), 0) > 0`,
       createdAt: backupHistory.createdAt,
       createdById: backupHistory.createdById,
       createdByName: backupHistory.createdByName,
@@ -50,7 +51,7 @@ export async function GET(request: NextRequest) {
       .filter(r => !type || r.type === type)
       .map(r => ({
         ...r,
-        hasData: r.hasData !== null && r.hasData !== "",
+        hasData: r.hasData,
       }));
 
     // Statistiques
