@@ -52,3 +52,15 @@ Aucun compteur Neon, plan d'exécution réel ou statistique pg_stat_statements n
 ## Vérifications
 
 TypeScript, ESLint et build Next.js réussis. **517 tests réussis sur 74 fichiers**, suite complète incluant filtres de workflow, exports archives intégraux au-delà de 500 lignes, édition/couleurs, sauvegardes et autorisations existantes. Nouveau test de non-duplication du chargement initial pour le poller. Aucun benchmark sur Neon réel, test d'intégrité de production ou montant d'économie revendiqué. Aucune migration, suppression de données, désactivation des sauvegardes ou offre payante ajoutée.
+
+## Lot suivant — référentiels de Commandes
+
+Constat supplémentaire : l'effet qui chargeait clients, matières, catégories, agences, usines et recouvrement dépendait de fetchOrders. Un changement de filtre/date recréait cette fonction et relançait les six lectures, bien que ces référentiels ne dépendent pas du filtre. Autre doublon : /api/production-planning/active était appelé dans fetchOrders, puis encore via un effet dépendant de dataVersion.
+
+Correction : séparation de l'effet commandes et de l'effet référentiels ; ces derniers sont chargés au montage, au changement de compte/rôle ou lors d'un clic explicite sur Actualiser. Les changements de filtres et le mode Live ne rechargent pas les six référentiels. Chaque lecture utilise AbortSignal et ne peut pas appliquer une réponse après démontage/changement de compte. Une erreur sur un référentiel n'efface pas les autres. Pas de cache global ni partage entre utilisateurs.
+
+Le bouton Actualiser relit commandes ET référentiels pour prendre en compte les modifications effectuées sur un autre poste. Les référentiels ne sont pas synchronisés en temps réel : une modification externe exige ce bouton ou un remontage de l'écran. Le planning actif est lu une seule fois par chargement réussi des commandes ; dataVersion est conservé pour les regroupements métier.
+
+Gain structurel : six requêtes de référentiels évitées par changement de filtre, et une requête de planning actif évitée par chargement réussi des commandes. Les volumes réels dépendent de la taille des référentiels ; aucun nombre de Mo économisés n'est affirmé. Cette correction ne constitue pas encore une liste de commandes légère à détails différés.
+
+Vérifications de ce lot : TypeScript, ESLint, build Next.js réussis ; **520 tests sur 75 fichiers réussis**. Trois nouveaux tests du chargeur : une lecture par endpoint, aucune application après annulation, succès indépendants en cas d'erreur partielle. Aucune migration, suppression ou modification de sauvegarde.

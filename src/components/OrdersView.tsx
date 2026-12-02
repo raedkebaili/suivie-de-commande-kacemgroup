@@ -1,4 +1,5 @@
 "use client";
+import { loadOrderReferences } from "@/lib/order-reference-data";
 import { startVisiblePolling } from "@/lib/visible-polling";
 import { WORKFLOW_FILTERS, appendOrderStateFilter, normalizeOrderStateFilter } from "@/lib/workflow-filters";
 import OrderDateFilter from "@/components/OrderDateFilter";
@@ -405,15 +406,22 @@ export default function OrdersView({ user, pendingAction, onPendingActionHandled
       }
     }
   },[fs,fa,fp,ff,ftel,fphoto,fetchColumnVisibility,orderFilterScope,dateRange]);
-  useEffect(()=>{let active = true;setLoading(true);Promise.all([
-    fetchOrders(),
-    apiFetch<{agencies:Agency[]}>("/api/agencies").then(d=>setAgencies(d.agencies)).catch(()=>{}),
-    apiFetch<{clients:Client[]}>("/api/clients").then(d=>setClients(d.clients)).catch(()=>{}),
-    apiFetch<{categories:MaterialCategory[]}>("/api/material-categories").then(d=>setMaterialCategories(d.categories.filter(category=>category.active))).catch(()=>{}),
-    apiFetch<{matieres:Material[]}>("/api/matieres").then(d=>setMaterials(d.matieres)).catch(()=>{}),
-    apiFetch<{assignments:ClientRecouvrementAssignment[]}>("/api/recouvrement/client-states").then(d=>setRecouvByClient(new Map(d.assignments.map(a=>[a.clientId,a])))).catch(()=>{}),
-    apiFetch<{factories:{id:number;code:string;name:string;active:boolean}[]}>("/api/factories").then(d=>setFactoryList(d.factories)).catch(()=>{}),
-  ]).finally(()=>{if(active)setLoading(false)});return ()=>{active=false;orderRequestVersion.current+=1}},[fetchOrders]);
+  useEffect(()=>{
+    let active = true; setLoading(true);
+    void fetchOrders().finally(()=>{if(active)setLoading(false);});
+    return ()=>{active=false;orderRequestVersion.current+=1;};
+  },[fetchOrders]);
+
+  const [referenceRevision,setReferenceRevision] = useState(0);
+  useEffect(()=>{
+    const controller = new AbortController();
+    void loadOrderReferences(controller.signal,{
+      agencies:setAgencies,clients:setClients,categories:setMaterialCategories,
+      materials:setMaterials,factories:setFactoryList,
+      recouvrement:rows=>setRecouvByClient(new Map(rows.map(row=>[row.clientId,row]))),
+    });
+    return ()=>controller.abort();
+  },[user.id,user.role,referenceRevision]);
 
   // Les réglages du tableau sont isolés par utilisateur et stockés côté serveur.
   useEffect(() => {
@@ -448,11 +456,8 @@ export default function OrdersView({ user, pendingAction, onPendingActionHandled
     return () => { if (tablePreferencesSaveTimer.current) clearTimeout(tablePreferencesSaveTimer.current); };
   }, [tablePreferencesLoaded, user.id, fs, fa, ff, fp, ftel, fphoto, searchTerm, sortField, sortDir]);
 
-  // Planning actif : recalculé à chaque rafraîchissement des commandes (temps réel)
-  const refreshPlanningActive=useCallback(async()=>{
-    try{const d=await apiFetch<{itemIds:number[]}>("/api/production-planning/active");setPlanningActiveItems(new Set(d.itemIds||[]))}catch{/* non bloquant */}
-  },[]);
-  useEffect(()=>{if(dataVersion>0)refreshPlanningActive()},[dataVersion,refreshPlanningActive]);
+  // Planning actif déjà lu une fois par fetchOrders : ne pas le relire
+  // via dataVersion (également utilisé pour les regroupements).
   // Watch live auto-refresh
   useEffect(()=>{if(!watchLive)return;return startVisiblePolling(fetchOrders,10000,false)},[watchLive,fetchOrders]);
   // Auto-expand only the matching orders after the debounced search value changes.
@@ -1204,7 +1209,7 @@ export default function OrdersView({ user, pendingAction, onPendingActionHandled
         title="N’afficher que les commandes contenant une étude photométrique">
         <input type="checkbox" checked={fphoto} onChange={e=>setFphoto(e.target.checked)} className="accent-amber-600" />🔬 Études photométriques
       </label>
-      <button onClick={fetchOrders} className="px-3 py-1.5 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-lg text-sm hover:bg-gray-300">🔄 Actualiser</button>
+      <button onClick={()=>{setReferenceRevision(v=>v+1);void fetchOrders();}} title="Actualiser les commandes et les référentiels" className="px-3 py-1.5 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-lg text-sm hover:bg-gray-300">🔄 Actualiser</button>
       <button onClick={() => setIsTableFullscreen(value => !value)} title={isTableFullscreen ? "Quitter le plein écran (Échap)" : "Afficher uniquement le tableau en plein écran (Alt+M)"}
         className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm font-semibold shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-400">{isTableFullscreen ? "⤢ Quitter plein écran" : "⛶ Plein écran"}</button>
       <label className={`px-3 py-1.5 rounded-lg text-sm cursor-pointer flex items-center gap-1 transition-colors ${watchLive?"bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 border border-green-400":"bg-gray-100 dark:bg-gray-800 text-gray-500 border border-gray-300 dark:border-gray-600"}`}>
