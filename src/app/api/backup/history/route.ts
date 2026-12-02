@@ -39,8 +39,8 @@ export async function GET(request: NextRequest) {
       status: backupHistory.status,
       errorMessage: backupHistory.errorMessage,
       // Calculé dans PostgreSQL : ne JAMAIS transférer les JSON pour ce booléen.
-      hasData: sql<boolean>`coalesce(octet_length(${backupHistory.backupData}), 0) > 0`,
-      protected: sql<boolean>`coalesce(${backupHistory.id} = (select latest.id from ${backupHistory} as latest where latest.status = 'success' and coalesce(octet_length(latest.backup_data),0) > 0 order by latest.created_at desc, latest.id desc limit 1), false)`,
+      hasData: sql<boolean>`(coalesce(octet_length(${backupHistory.backupData}), 0) > 0 or ${backupHistory.filepath} like 'gdrive-backup:%')`,
+      protected: sql<boolean>`coalesce(${backupHistory.id} = (select latest.id from ${backupHistory} as latest where latest.status = 'success' and (coalesce(octet_length(latest.backup_data),0) > 0 or latest.filepath like 'gdrive-backup:%') order by latest.created_at desc, latest.id desc limit 1), false)`,
       createdAt: backupHistory.createdAt,
       createdById: backupHistory.createdById,
       createdByName: backupHistory.createdByName,
@@ -90,7 +90,7 @@ export async function DELETE(request: NextRequest) {
       // Même verrou que le service automatique : pas de course avec sa purge.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(746201, 1)`);
       const [latest] = await tx.select({id:backupHistory.id}).from(backupHistory)
-        .where(and(eq(backupHistory.status,"success"),sql`coalesce(octet_length(${backupHistory.backupData}),0) > 0`))
+        .where(and(eq(backupHistory.status,"success"),sql`(coalesce(octet_length(${backupHistory.backupData}),0) > 0 or ${backupHistory.filepath} like 'gdrive-backup:%')`))
         .orderBy(desc(backupHistory.createdAt),desc(backupHistory.id)).limit(1);
       if (latest && ids.includes(latest.id)) return {conflict:"La dernière sauvegarde récupérable est protégée. Désélectionnez-la."};
       const selected = await tx.select({id:backupHistory.id,status:backupHistory.status}).from(backupHistory).where(inArray(backupHistory.id,ids)).for("update");

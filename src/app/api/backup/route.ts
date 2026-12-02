@@ -1,3 +1,4 @@
+import { storeBackupOnDrive } from "@/lib/backup-drive";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { sql } from "drizzle-orm";
@@ -48,14 +49,16 @@ export async function GET(request: NextRequest) {
     const backupJson = JSON.stringify(backup, null, 2);
     const filesize = Buffer.byteLength(backupJson, "utf8");
 
-    // Enregistrer dans l'historique AVEC le contenu JSON
+    const filepath = await storeBackupOnDrive(filename, backupJson);
+    // Métadonnées seulement dans Neon ; fichier vérifié sur Drive.
     await db.insert(backupHistory).values({
       filename,
       filesize,
       totalRecords,
       type: "manual",
       status: "success",
-      backupData: backupJson,
+      backupData: null,
+      filepath,
       createdById: user.id,
       createdByName: user.fullName,
     });

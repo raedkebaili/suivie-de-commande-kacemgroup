@@ -1,3 +1,4 @@
+import { BACKUP_DRIVE_FILTER } from "@/lib/backup-drive";
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { getUserFromHeaders } from "@/lib/auth";
@@ -38,7 +39,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Recherche : portée à l'ensemble des fichiers de l'application (scope drive.file)
-    const clauses: string[] = ["trashed=false"];
+    const clauses: string[] = ["trashed=false", BACKUP_DRIVE_FILTER];
     if (search.length >= 2) {
       clauses.push(`name contains '${search.replace(/'/g, "\\'")}'`);
     } else {

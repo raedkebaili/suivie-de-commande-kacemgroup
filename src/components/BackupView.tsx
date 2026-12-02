@@ -168,7 +168,7 @@ export default function BackupView({ user }: { user: User }) {
   };
   const deleteSelectedBackups = async () => {
     if (!selectedBackupIds.length || deletingBackups) return;
-    if (!window.confirm(`Supprimer définitivement les ${selectedBackupIds.length} sauvegarde(s) sélectionnée(s) du serveur ? Les fichiers déjà téléchargés et les données métier ne seront pas supprimés. La dernière sauvegarde récupérable est protégée.`)) return;
+    if (!window.confirm(`Supprimer définitivement les ${selectedBackupIds.length} sauvegarde(s) sélectionnée(s) de l’historique ? Les anciennes copies en base seront effacées. Les fichiers Drive, les fichiers déjà téléchargés et les données métier seront conservés. La dernière sauvegarde récupérable est protégée.`)) return;
     setDeletingBackups(true);
     try {
       const result = await apiFetch<{deleted:number}>("/api/backup/history",{method:"DELETE",body:JSON.stringify({ids:selectedBackupIds,confirmation:"SUPPRIMER"})});
@@ -395,7 +395,7 @@ export default function BackupView({ user }: { user: User }) {
                 {!autoSettings.cronConfigured && <p role="alert" className="font-semibold text-red-700 dark:text-red-300">CRON_SECRET manque dans l’environnement Vercel. La sauvegarde sans navigateur ne peut pas être déclenchée par Vercel tant que ce secret n’est pas configuré puis redéployé.</p>}
               </>}
               {autoSettings.enabled && autoSettings.schedule.due && <p className="text-amber-800 dark:text-amber-300">Échéance {autoSettings.schedule.day} en attente : elle sera rattrapée au prochain déclenchement réussi.</p>}
-              <p className="text-xs text-gray-500 dark:text-gray-400">La sauvegarde principale est conservée dans l’historique en base. Une copie locale nécessite un navigateur ouvert et une permission de dossier. Pour couvrir une perte de la base, conserver aussi une copie extérieure.</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">Les nouvelles sauvegardes sont conservées sur Google Drive privé ; seul leur historique reste en base. Connectez Drive dans Stockage avant de lancer une sauvegarde. Une copie locale nécessite un navigateur ouvert et une permission de dossier. Pour couvrir une perte de la base, conserver aussi une copie extérieure.</p>
               <button type="button" className="min-h-[44px] px-3 rounded-lg border border-blue-300 text-blue-700 dark:text-blue-300" onClick={async () => {
                 const ok = await requestBackupFolder();
                 setLocalFolderMessage(ok ? "Copie locale configurée. Gardez ce navigateur ouvert pour recevoir les fichiers." : "Copie locale non configurée : choix annulé ou navigateur incompatible. Essayez Chrome/Edge dans un onglet direct (hors aperçu intégré). Cela ne désactive pas la sauvegarde automatique serveur ; ses résultats figurent dans l’historique.");
@@ -537,7 +537,7 @@ export default function BackupView({ user }: { user: User }) {
       {(history.length > 0 || historyPage > 0) && (
         <div className="bg-white dark:bg-gray-900 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-800">
           <h4 className="font-semibold text-gray-800 dark:text-white flex items-center gap-2 mb-4">📋 Historique des sauvegardes</h4>
-          <p className="text-xs text-gray-500 mb-3">Suppression des copies serveur uniquement. La dernière sauvegarde récupérable est protégée. Les fichiers locaux ne sont pas effacés.</p>
+          <p className="text-xs text-gray-500 mb-3">Suppression des entrées de l’historique et des anciennes copies en base uniquement. Les fichiers Drive sont conservés et se gèrent dans Google Drive. La dernière sauvegarde récupérable est protégée. Les fichiers locaux ne sont pas effacés.</p>
           <div className="flex flex-wrap items-center gap-3 mb-4">
             <span className="text-sm">{selectedBackupIds.length} sélectionnée(s)</span>
             <button type="button" disabled={!selectedBackupIds.length || deletingBackups || loadingHistory || loadingSettings} onClick={deleteSelectedBackups} className="px-3 py-2 rounded-lg bg-red-600 text-white text-sm disabled:opacity-40">{deletingBackups ? "Suppression…" : "Supprimer la sélection"}</button>

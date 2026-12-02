@@ -1,3 +1,4 @@
+import { backupDriveId, readBackupFromDrive } from "@/lib/backup-drive";
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
@@ -34,6 +35,12 @@ export async function GET(
     return NextResponse.json({ error: "Sauvegarde non trouvée" }, { status: 404 });
   }
 
+  if (backupDriveId(record.filepath)) {
+    try {
+      const bytes = await readBackupFromDrive(record.filepath!);
+      return new NextResponse(new Uint8Array(bytes), {headers:{"Content-Type":"application/json; charset=utf-8","Content-Disposition":`attachment; filename="${encodeURIComponent(record.filename)}"`,"Cache-Control":"private, no-store"}});
+    } catch { return NextResponse.json({error:"Sauvegarde Drive indisponible ou intégrité invalide. Vérifiez la connexion du compte de stockage."},{status:503}); }
+  }
   if (!record.backupData) {
     return NextResponse.json(
       { error: "Le contenu de cette sauvegarde n'est plus disponible (anciennes sauvegardes manuelles ou erreur). Utilisez le bouton « Télécharger » pour créer une nouvelle sauvegarde manuelle." },

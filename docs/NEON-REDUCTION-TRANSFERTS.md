@@ -40,3 +40,17 @@ Ne pas compter sur gzip entre Vercel et le navigateur pour corriger un SELECT vo
 - Tests ajoutés : pause/reprise/nettoyage ; requête lente et reprise après échec ; aucune vérification de sauvegarde cachée ; pas de POST si échéance couverte ; POST conservé si échéance due.
 
 Ces changements réduisent les requêtes et les réponses inutiles mais ne garantissent pas un volume mensuel précis. Le compteur Neon doit être comparé après déploiement sur la version utilisée. Les onglets multiples visibles restent des pollers indépendants ; leur coordination est une optimisation ultérieure.
+
+## Troisième lot — nouvelles sauvegardes sur Drive
+
+Les nouvelles sauvegardes manuelles et automatiques sont téléversées via la connexion OAuth Google Drive existante de l'application. Le transfert doit retourner une taille et une empreinte MD5 identiques aux octets envoyés avant l'enregistrement d'une réussite. Neon conserve seulement les métadonnées et une référence `gdrive-backup:<id>` dans le champ filepath existant, backup_data reste NULL. Aucun nouveau schéma ni migration.
+
+Les fichiers sont placés dans un dossier **ORDERTRACK PRIVATE BACKUPS**, créé hors de la racine des documents partagés de l'application, sans permissions publiques ajoutées. Ils sont marqués par appProperties et exclus de la recherche globale Stockage. Les téléchargements exigent toujours Super Admin via l'API backup ; ils vérifient la marque et l'empreinte SHA-256. Le compte Google connecté et ses éventuels administrateurs restent capables d'accéder aux fichiers : utiliser un compte de confiance et ne pas partager ce dossier.
+
+**Prérequis :** connecter le Google Drive de stockage dans l'application. Ce n'est pas le connecteur Drive d'Arena. Si Drive est indisponible, plein ou déconnecté, la nouvelle sauvegarde échoue explicitement ; aucun repli silencieux au stockage JSON en base et aucune ancienne sauvegarde n'est purgée en cas d'échec d'upload. Ne pas considérer ce changement comme une preuve de sauvegarde réelle tant qu'un test et une restauration sur copie ne sont pas réalisés.
+
+Compatibilité : les sauvegardes déjà en base restent téléchargeables. Elles ne sont ni déplacées ni effacées automatiquement. Une migration de l'existant devra être explicite, vérifiée fichier par fichier, avant toute suppression des anciens JSON.
+
+**Rétention et suppression :** la limite automatique et la suppression manuelle gèrent les entrées de l'historique ; les fichiers Drive ne sont PAS supprimés automatiquement. Ils doivent être gérés dans Drive, afin d'éviter qu'un échec de transaction supprime une copie externe. Une opération Drive peut réussir avant qu'une transaction PostgreSQL échoue ou soit retentée : des fichiers sans référence ou des doublons peuvent donc rester dans le dossier privé. Cette limite est préférée à une suppression risquée ; surveiller le quota Drive. L'historique protège la dernière référence réussie, mais seul le téléchargement vérifié confirme que le fichier externe existe encore.
+
+La collecte d'une sauvegarde complète lit toujours les données métier depuis Neon. Cette modification économise surtout le stockage JSON en base et ses relectures ; elle ne supprime pas le trafic minimal nécessaire à la collecte. Les téléchargements depuis Drive passent encore par Vercel et consomment ses quotas. Aucun service payant ajouté, mais aucune garantie de volume gratuit illimité.

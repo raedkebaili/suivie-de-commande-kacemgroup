@@ -1,3 +1,4 @@
+import { storeBackupOnDrive } from "./backup-drive";
 import { db } from "@/db";
 import { backupHistory, systemSettings } from "@/db/schema";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
@@ -38,7 +39,8 @@ export async function runAutomaticBackup(options: BackupOptions = {}, retries = 
       const filename = `Backup_${now.toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
       const backupJson = JSON.stringify({ meta: { app: "OrderTrack Pro", version: 1, createdAt: now.toISOString(), createdBy: actor?.fullName || "Système (automatique)", totalRecords, type: "automatic", scheduledDay: due.day, timeZone: backupTimezone(), tables: Object.fromEntries(Object.entries(data).map(([key, rows]) => [key, rows.length])) }, data }, null, 2);
       const filesize = Buffer.byteLength(backupJson, "utf8");
-      const [created] = await tx.insert(backupHistory).values({ filename, filesize, totalRecords, type: "automatic", status: "success", backupData: backupJson, createdAt: now.toISOString(), createdById: actor?.id || null, createdByName: actor?.fullName || "Système" }).returning({ id: backupHistory.id });
+      const filepath = await storeBackupOnDrive(filename, backupJson);
+      const [created] = await tx.insert(backupHistory).values({ filename, filesize, totalRecords, type: "automatic", status: "success", backupData: null, filepath, createdAt: now.toISOString(), createdById: actor?.id || null, createdByName: actor?.fullName || "Système" }).returning({ id: backupHistory.id });
       await setting(tx, "backup_last_run", now.toISOString());
       await setting(tx, "backup_last_success", now.toISOString());
       await setting(tx, "backup_last_status", "success");

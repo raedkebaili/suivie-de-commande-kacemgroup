@@ -1,3 +1,4 @@
+vi.mock("../backup-drive", () => ({storeBackupOnDrive:vi.fn().mockResolvedValue("gdrive-backup:test-file")}));
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/db";
 import { backupHistory, systemSettings } from "@/db/schema";
