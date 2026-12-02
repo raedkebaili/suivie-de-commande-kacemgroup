@@ -1,4 +1,5 @@
 "use client";
+import { startVisiblePolling } from "@/lib/visible-polling";
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import type { User } from "./types";
@@ -57,9 +58,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       } catch { /* la valeur actuelle reste active si la base est momentanément indisponible */ }
     };
-    void refreshTimeout();
-    const interval = window.setInterval(refreshTimeout, 60_000);
-    return () => { disposed = true; window.clearInterval(interval); };
+    const stop = startVisiblePolling(refreshTimeout, 60_000);
+    return () => { disposed = true; stop(); };
   }, [user]);
 
 

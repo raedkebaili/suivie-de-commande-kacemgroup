@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { archiveCellColors, archiveCellModifications, archiveRows, archiveSheets } from "@/db/schema";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, and, inArray } from "drizzle-orm";
 import { getUserFromHeaders } from "@/lib/auth";
 import { resolveArchiveRowState, resolveArchiveStateSource } from "@/lib/archive-constants";
 
@@ -38,22 +38,6 @@ export async function GET(request: NextRequest) {
       .where(eq(archiveRows.sheetId, sheetId))
       .orderBy(asc(archiveRows.rowIndex));
 
-    const colors = await db.select().from(archiveCellColors).where(eq(archiveCellColors.sheetId, sheetId));
-    const colorsByRow = new Map<number, Record<number, string>>();
-    for (const c of colors) {
-      const entry = colorsByRow.get(c.rowId) || {};
-      entry[c.columnIndex] = c.color;
-      colorsByRow.set(c.rowId, entry);
-    }
-
-    const modifications = await db.select().from(archiveCellModifications).where(eq(archiveCellModifications.sheetId, sheetId));
-    const modifiedByRow = new Map<number, number[]>();
-    for (const m of modifications) {
-      const list = modifiedByRow.get(m.rowId) || [];
-      list.push(m.columnIndex);
-      modifiedByRow.set(m.rowId, list);
-    }
-
     const resteIdx = sheet.resteColumnIndex;
 
     let mapped = rows.map((r) => {
@@ -70,9 +54,9 @@ export async function GET(request: NextRequest) {
         state: resolveArchiveRowState(r.stateOverride, resteRaw, r.stateDetected),
         stateSource: resolveArchiveStateSource(r.stateOverride, resteRaw, r.stateDetected),
         updatedByName: r.updatedByName,
-        cellColors: colorsByRow.get(r.id) || {},
+        cellColors: {} as Record<number, string>,
         // Colonnes modifiées par un commercial (affichées en violet)
-        modifiedColumns: (modifiedByRow.get(r.id) || []).sort((a, b) => a - b),
+        modifiedColumns: [] as number[],
       };
     });
 
@@ -88,6 +72,31 @@ export async function GET(request: NextRequest) {
     const total = mapped.length;
     const start = (page - 1) * pageSize;
     const paged = allRows ? mapped : mapped.slice(start, start + pageSize);
+
+    // Ne lire les annotations que pour les lignes réellement renvoyées,
+    // après filtres/pagination. Les cellules intégrales restent nécessaires
+    // au filtre historique JS et à l'affichage complet all=1.
+    const pageIds = paged.map(row=>row.id);
+    const colors = pageIds.length ? await db.select().from(archiveCellColors).where(and(eq(archiveCellColors.sheetId, sheetId), inArray(archiveCellColors.rowId,pageIds))) : [];
+    const colorsByRow = new Map<number, Record<number, string>>();
+    for (const c of colors) {
+      const entry = colorsByRow.get(c.rowId) || {};
+      entry[c.columnIndex] = c.color;
+      colorsByRow.set(c.rowId, entry);
+    }
+
+    const modifications = pageIds.length ? await db.select().from(archiveCellModifications).where(and(eq(archiveCellModifications.sheetId, sheetId), inArray(archiveCellModifications.rowId,pageIds))) : [];
+    const modifiedByRow = new Map<number, number[]>();
+    for (const m of modifications) {
+      const list = modifiedByRow.get(m.rowId) || [];
+      list.push(m.columnIndex);
+      modifiedByRow.set(m.rowId, list);
+    }
+
+    for (const row of paged) {
+      row.cellColors = colorsByRow.get(row.id) || {};
+      row.modifiedColumns = (modifiedByRow.get(row.id) || []).sort((a,b)=>a-b);
+    }
 
     return NextResponse.json({
       sheet: {

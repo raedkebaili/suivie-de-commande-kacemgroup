@@ -1,4 +1,5 @@
 "use client";
+import { startVisiblePolling } from "@/lib/visible-polling";
 
 import { type ShortcutRequest } from "@/lib/keyboard-shortcuts";
 import React, { useCallback, useEffect, useMemo, useState, useRef } from "react";
@@ -106,8 +107,7 @@ export default function PlanningProductionView({ user, pendingAction, onPendingA
 
   // Temps réel : rafraîchissement automatique toutes les 30 s
   useEffect(() => {
-    const iv = setInterval(() => { load(); }, 30000);
-    return () => clearInterval(iv);
+    return startVisiblePolling(() => load(), 30000, false);
   }, [load]);
 
   const openPicker = async () => {

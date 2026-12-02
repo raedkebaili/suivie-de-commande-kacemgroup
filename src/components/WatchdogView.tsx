@@ -1,4 +1,5 @@
 "use client";
+import { startVisiblePolling } from "@/lib/visible-polling";
 import { useEffect, useState, useCallback } from "react";
 import { apiFetch } from "@/lib/api";
 import type { User } from "@/lib/types";
@@ -39,7 +40,7 @@ export default function WatchdogView({ user: _ }: { user: User }) {
   }, []);
 
   useEffect(() => { fetch().finally(() => setLoading(false)); }, [fetch]);
-  useEffect(() => { if (!auto) return; const iv = setInterval(fetch, 15000); return () => clearInterval(iv); }, [auto, fetch]);
+  useEffect(() => { if (!auto) return; return startVisiblePolling(fetch, 15000, false); }, [auto, fetch]);
 
   return <div className="space-y-3">
     <div className="flex items-center justify-between">

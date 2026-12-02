@@ -18,3 +18,8 @@ it('does not overlap slow requests and retries after a failed request',async()=>
  await vi.advanceTimersByTimeAsync(5000);document.dispatchEvent(new Event('visibilitychange'));expect(task).toHaveBeenCalledTimes(1);
  reject(new Error('offline'));await vi.advanceTimersByTimeAsync(1000);expect(task).toHaveBeenCalledTimes(2);stop();
 });
+it('supports an existing initial load without duplicating it when polling starts',async()=>{
+ vi.useFakeTimers();vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+ const task=vi.fn().mockResolvedValue(undefined);const stop=startVisiblePolling(task,10000,false);
+ expect(task).not.toHaveBeenCalled();await vi.advanceTimersByTimeAsync(10000);expect(task).toHaveBeenCalledTimes(1);stop();
+});

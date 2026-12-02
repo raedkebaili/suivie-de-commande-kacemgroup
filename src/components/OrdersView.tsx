@@ -1,4 +1,5 @@
 "use client";
+import { startVisiblePolling } from "@/lib/visible-polling";
 import { WORKFLOW_FILTERS, appendOrderStateFilter, normalizeOrderStateFilter } from "@/lib/workflow-filters";
 import OrderDateFilter from "@/components/OrderDateFilter";
 import { formatCompletionDay } from "@/lib/order-date-filter-client";
@@ -453,7 +454,7 @@ export default function OrdersView({ user, pendingAction, onPendingActionHandled
   },[]);
   useEffect(()=>{if(dataVersion>0)refreshPlanningActive()},[dataVersion,refreshPlanningActive]);
   // Watch live auto-refresh
-  useEffect(()=>{if(!watchLive)return;const iv=setInterval(fetchOrders,10000);return()=>clearInterval(iv)},[watchLive,fetchOrders]);
+  useEffect(()=>{if(!watchLive)return;return startVisiblePolling(fetchOrders,10000,false)},[watchLive,fetchOrders]);
   // Auto-expand only the matching orders after the debounced search value changes.
   useEffect(() => {
     const query = normalizeOrderSearch(searchTerm);

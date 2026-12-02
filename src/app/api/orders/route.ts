@@ -44,28 +44,14 @@ export async function GET(request: NextRequest) {
   if (productionStatus) conds.push(eq(orders.productionStatus, productionStatus));
   if (agencyId) conds.push(eq(orders.agencyId, parseInt(agencyId)));
   if (priority) conds.push(eq(orders.priority, priority));
-  if (factory) {
-    const matching = await db.selectDistinct({ orderId: orderItems.orderId })
-      .from(orderItems).where(eq(orderItems.productionUnit, factory));
-    const ids = matching.map(m => m.orderId);
-    if (ids.length === 0) return NextResponse.json({ orders: [] });
-    conds.push(inArray(orders.id, ids));
-  }
-  // Filtre FAMILLE TÉLÉGESTION : commandes ayant au moins un article marqué
-  if (sp.get("telegestion") === "1") {
-    const matching = await db.selectDistinct({ orderId: orderItems.orderId })
-      .from(orderItems).where(eq(orderItems.isTelegestion, true));
-    const ids = matching.map(m => m.orderId);
-    if (ids.length === 0) return NextResponse.json({ orders: [] });
-    conds.push(inArray(orders.id, ids));
-  }
-  if (photometricOnly) {
-    const matching = await db.selectDistinct({ orderId: photometricStudies.orderId })
-      .from(photometricStudies);
-    const ids = matching.map((row) => row.orderId).filter((id): id is number => id !== null);
-    if (ids.length === 0) return NextResponse.json({ orders: [] });
-    conds.push(inArray(orders.id, ids));
-  }
+  // Sous-requêtes SQL : ne pas transférer les listes de correspondances
+  // à Vercel pour les renvoyer immédiatement à Neon dans un IN(...).
+  if (factory) conds.push(inArray(orders.id,
+    db.select({orderId:orderItems.orderId}).from(orderItems).where(eq(orderItems.productionUnit,factory))));
+  if (sp.get("telegestion") === "1") conds.push(inArray(orders.id,
+    db.select({orderId:orderItems.orderId}).from(orderItems).where(eq(orderItems.isTelegestion,true))));
+  if (photometricOnly) conds.push(inArray(orders.id,
+    db.select({orderId:photometricStudies.orderId}).from(photometricStudies)));
   const where = conds.length > 0 ? and(...conds) : undefined;
 
   const data = await db.select({
